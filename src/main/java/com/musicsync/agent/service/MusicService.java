@@ -5,12 +5,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.nio.file.FileVisitResult;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.SimpleFileVisitor;
+import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,16 +16,12 @@ public class MusicService {
     private static final Logger log = LoggerFactory.getLogger(MusicService.class);
     private final Path musicFolder;
 
-    // Расширяем список поддерживаемых форматов
-    //Вынести форматы
     private static final List<String> SUPPORTED_EXTENSIONS = List.of("flac", "mp3", "wav", "m4a", "ogg");
 
     public MusicService(String folderPath) {
         this.musicFolder = Paths.get(folderPath);
-        // Проверка существования папки при старте
         if (!Files.exists(this.musicFolder)) {
             log.warn("Папка музыки не найдена! Путь: {}", folderPath);
-            // Можно создать автоматически или оставить как есть для отладки
         }
         log.info("MusicService initialized with folder: {}", folderPath);
     }
@@ -39,35 +33,60 @@ public class MusicService {
             return files;
         }
 
+        long startTime = System.currentTimeMillis();
+
         try {
             Files.walkFileTree(musicFolder, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     String fileName = file.getFileName().toString().toLowerCase();
 
-                    // Фильтруем по расширениям
                     boolean isSupported = SUPPORTED_EXTENSIONS.stream()
                             .anyMatch(ext -> fileName.endsWith("." + ext));
 
                     if (isSupported) {
-                        // Сохраняем относительный путь от корневой папки музыки
                         String relativePath = musicFolder.relativize(file).toString();
+
+                        // Считаем хэш
+                        String hash = calculateMd5(file);
+
                         files.add(new FileInfo(
                                 file.getFileName().toString(),
                                 relativePath,
                                 attrs.size(),
+                                hash,
                                 attrs.lastModifiedTime().toMillis()
                         ));
                     }
                     return FileVisitResult.CONTINUE;
                 }
             });
-            log.info("Scanned {} music files", files.size());
+            long duration = System.currentTimeMillis() - startTime;
+            log.info("Scanned {} music files in {} ms", files.size(), duration);
         } catch (IOException e) {
             log.error("Error scanning music folder", e);
         }
 
         return files;
+    }
+
+    // Метод для расчёта MD5 хэша
+    private String calculateMd5(Path file) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] fileBytes = Files.readAllBytes(file);
+            byte[] hashBytes = md.digest(fileBytes);
+
+            // Преобразуем байты в hex-строку
+            StringBuilder sb = new StringBuilder();
+            for (byte b : hashBytes) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException | IOException e) {
+            log.error("Error calculating hash for {}", file, e);
+            return "error";
+        }
     }
 
     public Path getMusicFolder() {
