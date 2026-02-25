@@ -97,9 +97,14 @@ public class SyncServer {
         });
     }
 
+    public void start(String host, int port) {
+        app.start(host, port);
+        log.info("Server started on http://{}:{}", host, port);
+    }
+
+    // Для удобства оставим старый метод
     public void start(int port) {
-        app.start(port);
-        log.info("Server started on http://localhost:{}", port);
+        start("0.0.0.0", port);
     }
 
     public void stop() {
